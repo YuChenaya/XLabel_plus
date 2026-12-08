@@ -147,19 +147,25 @@ dmypy.json
 # Pyre type checker
 .pyre/
 
-# datasets and projects
-/datasets
+# 本机数据集与训练输出
+/Data/
+/datasets/
 data
 runs/
 wandb/
 zipped_models/
+
+# 操作系统生成的文件
 .DS_Store
+Thumbs.db
+Desktop.ini
 
 # Generated UI files
 *_ui.py
 anylabeling/app_info.py-*
 
 # Neural Network weights -----------------------------------------------------------------------------------------------
+/model/
 weights/
 *.weights
 *.pt
@@ -170,6 +176,8 @@ weights/
 !anylabeling/resources/translations/*.ts
 *.pb
 *.onnx
+*.onnx.data
+*.onnx_data
 *.engine
 *.mlmodel
 *.mlpackage
