@@ -15,6 +15,7 @@ from anylabeling.views.labeling.shape import Shape
 from .formats import MARKS, clean_extra, extra_value, normalize_shapes
 from .label_dialog import TaskLabelDialog
 from .labels import TaskLabelPolicy
+from .slideshow import ReviewSlideshow
 from .storage import TaskStorage
 
 
@@ -37,6 +38,8 @@ class TaskLabelingWidget(LabelingWidget):
             self.canvas_class = ObbCanvas if self.task == "obb" else SegCanvas
         self._task_ready = False
         self._task_loading = False
+        self._review_loading = False
+        self.slideshow = None
         config = copy.deepcopy(config)
         config_file = config.get("xlabel_task_config")
         if config_file:
@@ -54,6 +57,8 @@ class TaskLabelingWidget(LabelingWidget):
         config["validate_label"] = "exact"
         kwargs.update(output=None, output_file=None, output_dir=None)
         super().__init__(parent, config=config, **kwargs)
+        self.slideshow = ReviewSlideshow(self)
+        self.label_instruction.parentWidget().layout().insertWidget(1, self.slideshow)
         self.attributes = {label: {"extra": self.profile.get("extra_options", ["", "0", "1"])}
                            for label in self.profile.get("extra_labels", [])}
         self._task_ready = True
@@ -149,6 +154,8 @@ class TaskLabelingWidget(LabelingWidget):
         window.setWindowTitle(title if title.endswith(suffix) else title + suffix)
 
     def toggle_draw_mode(self, edit=True, create_mode="rectangle", disable_auto_labeling=True, **kwargs):
+        if self.slideshow and not edit and not self._task_loading:
+            self.slideshow.pause()
         # AI point/rectangle prompts bypass the manual-tool preference.
         if disable_auto_labeling and not edit:
             allowed = {"rotation"} if self.task == "obb" else {"polygon", "point"}
@@ -159,7 +166,18 @@ class TaskLabelingWidget(LabelingWidget):
     def _resolve_label_load(self, filename):
         return self.task_storage.path(filename), str(Path(filename).parent), self.task_storage.label_class
 
-    def load_file(self, filename=None):
+    def load_file(self, filename=None, *, review=False):
+        if self.slideshow and not review:
+            self.slideshow.pause()
+        self._review_loading = review
+        try:
+            return self._load_task_file(filename, review=review)
+        finally:
+            self._review_loading = False
+            if self.slideshow and not review:
+                self.slideshow.refresh()
+
+    def _load_task_file(self, filename, *, review):
         filename = filename or self.filename
         if not filename:
             return False
@@ -181,7 +199,7 @@ class TaskLabelingWidget(LabelingWidget):
         self._task_loading = True
         loaded = False
         try:
-            loaded = super().load_file(str(filename))
+            loaded = super().load_file(str(filename), review=review)
             return loaded
         finally:
             self._task_loading = False
@@ -194,6 +212,20 @@ class TaskLabelingWidget(LabelingWidget):
                 )
                 if unknown:
                     self.status(self.label_policy.error_message(unknown), 15000)
+
+    def error_message(self, title, message):
+        if not self._review_loading:
+            return super().error_message(title, message)
+
+    def may_continue(self):
+        if self.slideshow:
+            self.slideshow.pause()
+        return super().may_continue()
+
+    def close_file(self, _value=False):
+        super().close_file(_value)
+        if self.slideshow and self.filename is None:
+            self.slideshow.reset()
 
     def open_file(self, _value=False):
         if not self.may_continue():
@@ -210,7 +242,10 @@ class TaskLabelingWidget(LabelingWidget):
         if dirpath and (Path(dirpath) / "images").is_dir():
             dirpath = str(Path(dirpath) / "images")
         # Attribute search is JSON-specific upstream. Task filter uses real codecs.
-        return super().import_image_folder(dirpath, pattern, load)
+        result = super().import_image_folder(dirpath, pattern, load)
+        if self.slideshow:
+            self.slideshow.reset()
+        return result
 
     def _create_file_list_item(self, file, label_file):
         try:
@@ -237,6 +272,8 @@ class TaskLabelingWidget(LabelingWidget):
     def set_dirty(self):
         if self._task_loading:
             return
+        if self.slideshow:
+            self.slideshow.pause("当前图片已编辑")
         self.dirty = True
         self.actions.save.setEnabled(True)
         self.actions.undo.setEnabled(self.canvas.is_shape_restorable)

@@ -6012,7 +6012,7 @@ class LabelingWidget(LabelDialog):
             label_file = osp.join(self.output_dir, osp.basename(label_file))
         return label_file, image_dir, LabelFile
 
-    def load_file(self, filename=None):  # noqa: C901
+    def load_file(self, filename=None, *, review=False):  # noqa: C901
         """Load the specified file, or the last opened file if None."""
 
         # NOTE(jack): Does we need to save the config here?
@@ -6029,11 +6029,15 @@ class LabelingWidget(LabelDialog):
             self.file_list_widget.currentRow()
             != self.fn_to_index[str(filename)]
         ):
-            self.file_list_widget.setCurrentRow(
-                self.fn_to_index[str(filename)]
-            )
-            self.file_list_widget.update()
-            return False
+            row = self.fn_to_index[str(filename)]
+            if review:
+                # 轮播在当前调用内加载，避免选中信号再次触发普通切图。
+                with QtCore.QSignalBlocker(self.file_list_widget):
+                    self.file_list_widget.setCurrentRow(row)
+            else:
+                self.file_list_widget.setCurrentRow(row)
+                self.file_list_widget.update()
+                return False
 
         self.reset_state()
         self.canvas.setEnabled(False)
@@ -6129,7 +6133,8 @@ class LabelingWidget(LabelDialog):
             self._should_restore_navigator = False
             if self.navigator_dialog.isVisible():
                 self.update_navigator_viewport()
-        if self._config["keep_prev"]:
+        keep_prev = self._config["keep_prev"] and not review
+        if keep_prev:
             prev_shapes = self.canvas.shapes
         self.canvas.load_pixmap(QtGui.QPixmap.fromImage(image))
 
@@ -6154,7 +6159,7 @@ class LabelingWidget(LabelDialog):
         self.load_flags(flags)
 
         # load shapes
-        if self._config["keep_prev"] and self.no_shape():
+        if keep_prev and self.no_shape():
             self.load_shapes(
                 prev_shapes, replace=False, update_last_label=False
             )

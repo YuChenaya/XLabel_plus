@@ -739,6 +739,128 @@ class TestTaskUI(unittest.TestCase):
         self.assertFalse(widget.actions.create_rotation_mode.isVisible())
         self.assertFalse((self.root / "labels").exists())
 
+    def review_images(self, task, annotations):
+        directory = self.root / task / "images"
+        directory.mkdir(parents=True)
+        paths = []
+        for index, shapes in enumerate(annotations, 1):
+            path = directory / f"frame{index}.jpg"
+            Image.new("RGB", (100, 80)).save(path)
+            if shapes is not None:
+                label = document(shapes)
+                label["imagePath"] = path.name
+                write_document(label_path_for_image(path, task), task, label)
+            paths.append(path)
+        return paths
+
+    def test_slideshow_fixed_timing_pauses_and_resumes_after_manual_navigation(self):
+        from PyQt6 import QtTest
+        from PyQt6.QtCore import Qt
+
+        paths = self.review_images("seg", [[polygon()], [], None, [polygon()]])
+        original_labels = {path.with_suffix(".json"): path.with_suffix(".json").read_bytes()
+                           for path in (paths[0], paths[1], paths[3])}
+        widget = self.window("seg", keep_prev=True)
+        widget.import_image_folder(str(paths[0].parent))
+        widget.load_file(str(paths[-1]))
+        window = self.windows[-1]
+        window.show()
+        window.activateWindow()
+        self.app.processEvents()
+
+        review = widget.slideshow
+        self.assertTrue(review.isVisible())
+        self.assertLess(
+            review.mapTo(window, review.rect().bottomLeft()).y(),
+            widget.central_widget().mapTo(window, widget.central_widget().rect().topLeft()).y(),
+        )
+        review.button.click()
+        self.assertEqual(widget.filename, str(paths[0]))
+        self.assertEqual(review.timer.interval(), 2000)
+        self.assertIn("1 / 4 · 1 个实例 · 停留 2 秒", review.status.text())
+        self.expire_review_timer(review)
+        self.assertEqual(widget.filename, str(paths[1]))
+        self.assertEqual(widget.canvas.shapes, [])
+        self.assertEqual(review.timer.interval(), 2000)
+
+        QtTest.QTest.keyClick(widget.canvas, Qt.Key.Key_D)
+        self.assertEqual(widget.filename, str(paths[2]))
+        self.assertEqual(review.button.text(), "继续轮播")
+        self.assertFalse(review.timer.isActive())
+        QtTest.QTest.keyClick(widget.canvas, Qt.Key.Key_A)
+        self.assertEqual(widget.filename, str(paths[1]))
+        review.seconds.setValue(1.25)
+        review.button.click()
+        self.assertEqual(widget.filename, str(paths[1]))
+        self.assertTrue(review.timer.isActive())
+        self.assertEqual(review.timer.interval(), 1250)
+
+        self.expire_review_timer(review)
+        self.assertEqual(widget.filename, str(paths[2]))
+        self.assertIn("缺少标注", review.status.text())
+        self.assertFalse(paths[2].with_suffix(".json").exists())
+        self.expire_review_timer(review)
+        self.assertEqual(widget.filename, str(paths[3]))
+        self.assertTrue(review.timer.isActive())
+        finished = QtTest.QSignalSpy(review.timer.timeout)
+        review.timer.start(10)
+        self.assertTrue(finished.wait(2000))
+        self.assertEqual(widget.filename, str(paths[3]))
+        self.assertEqual(review.button.text(), "从头播放")
+        self.assertFalse(review.timer.isActive())
+        self.assertEqual({path: path.read_bytes() for path in original_labels}, original_labels)
+        review.button.click()
+        self.assertEqual(widget.filename, str(paths[0]))
+
+    @staticmethod
+    def expire_review_timer(review):
+        review.timer.stop()
+        review.timer.timeout.emit()
+
+    def test_slideshow_adaptive_timing_and_read_failure(self):
+        for task, shapes, expected in (
+            ("obb", [rotation()] * 12, 2000),
+            ("seg", [polygon()], 1000),
+        ):
+            with self.subTest(task=task):
+                paths = self.review_images(task, [shapes, None, []])
+                bad = label_path_for_image(paths[2], task)
+                bad.write_text("invalid annotation", encoding="utf-8")
+                widget = self.window(task)
+                widget.import_image_folder(str(paths[0].parent))
+                review = widget.slideshow
+                review.timing.setCurrentIndex(1)
+                widget.dirty = True
+                review.button.click()
+                self.assertFalse(review.timer.isActive())
+                self.assertIn("保存", review.status.text())
+                widget.dirty = False
+                review.button.click()
+                self.assertEqual(review.timer.interval(), expected)
+                self.expire_review_timer(review)
+                self.assertIn("缺少标注", review.status.text())
+                self.assertEqual(review.timer.interval(), 2000)
+                self.expire_review_timer(review)
+                self.assertFalse(review.timer.isActive())
+                self.assertIn(paths[2].name, review.status.text())
+                self.assertEqual(review.button.text(), "继续轮播")
+
+    def test_slideshow_adaptive_bucket_boundaries(self):
+        from anylabeling.xlabel_plus.slideshow import detection_dwell_ms, segmentation_dwell_ms
+
+        self.assertEqual(
+            [detection_dwell_ms(boxes) for boxes in (0, 1, 2, 4, 5, 9, 10, 15, 16)],
+            [500, 500, 1000, 1000, 1500, 1500, 2000, 2000, 3000],
+        )
+        self.assertEqual(
+            [segmentation_dwell_ms([], score) for score in (0, 1, 2, 4, 5, 8, 9, 14, 15)],
+            [500, 500, 1000, 1000, 1500, 1500, 2000, 2000, 3000],
+        )
+        self.assertEqual(segmentation_dwell_ms([8], 0), 1000)
+        self.assertEqual(segmentation_dwell_ms([100], 0), 2000)
+        self.assertEqual(segmentation_dwell_ms([12], 5), 1500)
+        self.assertEqual(segmentation_dwell_ms([13], 5), 2000)
+
     def test_seg_snap_key_preserves_save_and_moves_hide_shortcut(self):
         from PyQt6 import QtTest
         from PyQt6.QtCore import Qt
