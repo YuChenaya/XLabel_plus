@@ -1,0 +1,23 @@
+type: yolo26_obb
+name: fish_26m_obb_r20261202
+provider: Ultralytics
+display_name: Fish YOLO26m OBB
+model_path: E:/Raw_dwz/modified_xanylabeling/XLabel_plus/model/fish_26m_960_obb.onnx
+conf_threshold: 0.50
+classes:
+  - column
+  - car
+  - threecycle
+  - cones
+  - rider
+  - person
+  - lock
+  - bicycle
+  - truck
+  - pillar
+  - crash
+  - ball
+  - notparksign
+  - barricade
+  - reflective
+  - babycar

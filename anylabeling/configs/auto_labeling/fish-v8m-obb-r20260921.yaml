@@ -1,0 +1,24 @@
+type: yolov8_obb
+name: fish-v8m-obb-r20260921
+provider: Ultralytics
+display_name: Fish YOLOv8m OBB
+model_path: E:/Raw_dwz/modified_xanylabeling/XLabel_plus/model/fish_v8m_obb.onnx
+iou_threshold: 0.50
+conf_threshold: 0.40
+classes:
+  - column
+  - car
+  - threecycle
+  - cones
+  - rider
+  - person
+  - lock
+  - bicycle
+  - truck
+  - pillar
+  - crash
+  - ball
+  - notparksign
+  - barricade
+  - reflective
+  - babycar

@@ -1,0 +1,9 @@
+recursive-include anylabeling/configs *
+global-include *.ui
+recursive-include anylabeling/resources *
+recursive-include doc *.md
+recursive-include docs *.md
+recursive-include scripts *.py
+include run.py
+include install_windows.ps1 start_windows.bat
+global-exclude *.pyc *.pyo

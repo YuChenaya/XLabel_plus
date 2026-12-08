@@ -1,0 +1,1 @@
+类别修改路径： XLabel_plus\anylabeling\configs\xlabel_plus_tasks.json

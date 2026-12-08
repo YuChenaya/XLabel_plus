@@ -1,0 +1,14 @@
+{
+  "obb": {
+    "labels": ["column", "car", "threecycle", "cones", "rider", "person", "lock", "bicycle", "truck", "pillar",
+	"crash", "ball", "notparksign", "barricade", "reflective", "babycar",
+    "slot", "grass_slot", "tech_slot", "diamond_slot", "bev_col", "grass", "speed_bump"],
+    "extra_labels": ["car", "threecycle", "truck", "lock", 
+	"slot", "grass_slot", "tech_slot", "diamond_slot"],
+    "extra_options": ["", "0", "1"]
+  },
+  "seg": {
+    "labels": ["free", "kerb", "obs", "wheelstop", "car", "person", "bicycle", "column",
+	"parkline", "drainage", "slot", "bump"]
+  }
+}
